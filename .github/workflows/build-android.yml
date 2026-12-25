@@ -1,11 +1,10 @@
-
 name: Build AgentFlow V Android APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip'
+      - 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -15,9 +14,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     steps:
-      - name: Check out repository
+      - name: Check out build files
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -28,40 +26,56 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
-      - name: Install Android SDK
+      - name: Install the Android 17 SDK and matching Build Tools
+        shell: bash
         run: |
-          sdkmanager --install \
-            "platforms;android-37" \
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$SDK_ROOT" ]]; then
+            echo "Android SDK root was not set by setup-android." >&2
+            exit 1
+          fi
+          sdkmanager --sdk_root="$SDK_ROOT" --install \
+            "platforms;android-37.0" \
             "build-tools;36.0.0"
+          test -f "$SDK_ROOT/platforms/android-37.0/android.jar"
+          test -d "$SDK_ROOT/build-tools/36.0.0"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 9.6.0 (required by AGP 9.4.1)
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
-      - name: Locate source archive
-        run: |
-          test -f AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip
+      - name: Confirm source archive is in repository root
+        run: test -f 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip'
 
       - name: Extract AgentFlow source
         run: |
+          set -euo pipefail
           mkdir -p build-src
-          unzip -q AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip -d build-src
+          unzip -q 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip' -d build-src
           test -f build-src/AgentFlowAI/settings.gradle.kts
           test -f build-src/AgentFlowAI/app/build.gradle.kts
+          test -f build-src/AgentFlowAI/app/src/main/AndroidManifest.xml
 
-      - name: Run tests and build APK
-        working-directory: build-src/AgentFlowAI
+      - name: Verify build toolchain
         run: |
-          gradle --no-daemon --stacktrace \
-            :app:testDebugUnitTest \
-            :app:assembleDebug
+          java -version
+          gradle --version
+          sdkmanager --list_installed | grep -E 'platforms;android-37\.0|build-tools;36\.0\.0'
 
-      - name: Upload APK
+      - name: Run unit tests and build debug APK
+        working-directory: build-src/AgentFlowAI
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AgentFlow-V-0.6.2-APK
+          name: AgentFlow-V-0.6.3-APK
           path: build-src/AgentFlowAI/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
