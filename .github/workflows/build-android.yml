@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip'
+      - 'AgentFlowV_Source_v0.6.4_GradleTestFix.zip'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      - name: Install the Android 17 SDK and matching Build Tools
+      - name: Install Android 17 SDK platform and Build Tools
         shell: bash
         run: |
           set -euo pipefail
@@ -45,19 +45,19 @@ jobs:
           test -f "$SDK_ROOT/platforms/android-37.0/android.jar"
           test -d "$SDK_ROOT/build-tools/36.0.0"
 
-      - name: Set up Gradle 9.6.0 (required by AGP 9.4.1)
+      - name: Set up Gradle 9.6.0
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
-      - name: Confirm source archive is in repository root
-        run: test -f 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip'
-
-      - name: Extract AgentFlow source
+      - name: Verify source archive and extract project
+        shell: bash
         run: |
           set -euo pipefail
+          ARCHIVE='AgentFlowV_Source_v0.6.4_GradleTestFix.zip'
+          test -f "$ARCHIVE"
           mkdir -p build-src
-          unzip -q 'AgentFlowV_Source_v0.6.3_SDK37InstallFix.zip' -d build-src
+          unzip -q "$ARCHIVE" -d build-src
           test -f build-src/AgentFlowAI/settings.gradle.kts
           test -f build-src/AgentFlowAI/app/build.gradle.kts
           test -f build-src/AgentFlowAI/app/src/main/AndroidManifest.xml
@@ -68,14 +68,27 @@ jobs:
           gradle --version
           sdkmanager --list_installed | grep -E 'platforms;android-37\.0|build-tools;36\.0\.0'
 
-      - name: Run unit tests and build debug APK
+      - name: Run unit tests
         working-directory: build-src/AgentFlowAI
-        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest
 
-      - name: Upload APK artifact
+      - name: Assemble debug APK
+        working-directory: build-src/AgentFlowAI
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+
+      - name: Upload unit test reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: AgentFlow-V-0.6.3-APK
+          name: AgentFlow-V-0.6.4-test-reports
+          path: build-src/AgentFlowAI/app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentFlow-V-0.6.4-APK
           path: build-src/AgentFlowAI/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
