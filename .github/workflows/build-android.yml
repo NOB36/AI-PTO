@@ -1,10 +1,11 @@
-name: Build AgentFlow Android APK
+
+name: Build AgentFlow V Android APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'AgentFlowAI_Source.zip'
+      - 'AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip'
       - '.github/workflows/build-android.yml'
 
 permissions:
@@ -14,8 +15,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     steps:
-      - name: Check out build files
+      - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -27,29 +29,39 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK platform and build tools
-        run: sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Install Android SDK
+        run: |
+          sdkmanager --install \
+            "platforms;android-37" \
+            "build-tools;36.0.0"
 
-      - name: Set up Gradle 9.6.0
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.6.0'
 
-      - name: Unpack AgentFlow source archive
+      - name: Locate source archive
         run: |
-          test -f AgentFlowAI_Source.zip
+          test -f AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip
+
+      - name: Extract AgentFlow source
+        run: |
           mkdir -p build-src
-          unzip -q AgentFlowAI_Source.zip -d build-src
+          unzip -q AgentFlowV_Source_v0.6.2_KotlinCompileFix.zip -d build-src
           test -f build-src/AgentFlowAI/settings.gradle.kts
+          test -f build-src/AgentFlowAI/app/build.gradle.kts
 
-      - name: Run unit tests and build debug APK
+      - name: Run tests and build APK
         working-directory: build-src/AgentFlowAI
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: |
+          gradle --no-daemon --stacktrace \
+            :app:testDebugUnitTest \
+            :app:assembleDebug
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: agentflow-debug-apk
+          name: AgentFlow-V-0.6.2-APK
           path: build-src/AgentFlowAI/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
